@@ -1,5 +1,5 @@
 Santo Bocado WhatsApp Bot
- Bot conversacional para restaurantes construido con n8n, Claude AI y PostgreSQL.
+ Bot conversacional para restaurantes construido con n8n, ChatGPT 4o mini y PostgreSQL.
 Recibe mensajes de WhatsApp Cloud API, los procesa con un AI Agent y responde gestionando menú, pedidos, reservaciones y disponibilidad de productos en tiempo real.
  
 ---
@@ -14,7 +14,7 @@ WhatsApp Cloud API
   ├── Extracción de datos del mensaje
   ├── Lookup / creación de cliente en BD
   ├── Recuperación de historial de conversación
-  ├── AI Agent (Claude claude-sonnet-4-6) ◄── system prompt + contexto dinámico
+  ├── AI Agent (ChatGPT 4o mini) ◄── system prompt + contexto dinámico
   ├── Switch de intención (consulta / pedido / reserva)
   ├── Escritura en PostgreSQL
   └── HTTP Request → WhatsApp API (respuesta al cliente)
@@ -22,7 +22,7 @@ WhatsApp Cloud API
  
 **Stack:**
 - Orquestador: n8n (self-hosted o Cloud)
-- AI Agent: Claude claude-sonnet-4-6 via API de Anthropic
+- AI Agent: ChatGPT 4o mini via API de OpenAI
 - Base de datos: PostgreSQL 15+
 - Canal: WhatsApp Business Cloud API (Meta for Developers)
 - Panel admin: HTML/JS estático (incluido en `/frontend`)
@@ -68,8 +68,8 @@ WHATSAPP_TOKEN=          # Token permanente de Meta for Developers
 WHATSAPP_PHONE_ID=       # ID del número de teléfono registrado
 WHATSAPP_VERIFY_TOKEN=   # Token de verificación del webhook (string libre)
  
-# Anthropic
-ANTHROPIC_API_KEY=       # API key de Anthropic
+# OpenAI
+OPENAI_API_KEY=          # API key de OpenAI
  
 # PostgreSQL
 DB_HOST=
@@ -83,7 +83,7 @@ N8N_BASE_URL=            # URL pública con HTTPS (requerida para webhook de Met
 ```
  
 ### Requisitos previos
-- n8n >= 1.40 (para soporte de nodo AI Agent con Claude)
+- n8n >= 1.40 (para soporte de nodo AI Agent con ChatGPT 4o mini)
 - PostgreSQL >= 15
 - Node.js >= 20 (si se corre n8n self-hosted)
 - HTTPS con certificado válido en el servidor (requerido por Meta)
@@ -100,7 +100,7 @@ psql -U $DB_USER -d $DB_NAME -f db/seed.sql
 2. Importar cada archivo `.json` de `n8n/workflows/` en orden:
    - `main_conversation.json` primero (contiene el webhook principal)
    - Luego los demás flujos
-3. Configurar las credenciales en n8n (WhatsApp, Anthropic, PostgreSQL) usando `n8n/credentials.example.json` como referencia
+3. Configurar las credenciales en n8n (WhatsApp, OpenAI, PostgreSQL) usando `n8n/credentials.example.json` como referencia
 4. Activar el workflow `main_conversation` para que el webhook quede disponible
 5. Registrar la URL del webhook en Meta for Developers → WhatsApp → Configuration
 ---
@@ -209,3 +209,18 @@ Reglas para modificarlo:
   - Pedido con producto no disponible → debe informar y ofrecer alternativa
   - Mensaje fuera de horario → debe informar horario y no tomar pedido
   - Flujo completo de pedido a domicilio de inicio a fin
+
+---
+
+## Flujo de Ingeniería de Agentes (Dev)
+
+El proyecto utiliza un patrón **Orchestrator-Worker** para delegar tareas de programación y operaciones a diferentes subagentes de inteligencia artificial. Todo se encuentra en la carpeta `.claude/`.
+
+### Reglas Obligatorias para Agentes
+1. **Leer este archivo**: Al inicio de cualquier prompt o sesión de trabajo, el Agente Orquestador (Leader) **DEBE** leer este archivo `AGENTS.md` para entender el contexto global.
+2. **Pre-flight Check**: Antes de iniciar trabajos que impliquen operaciones o despliegues, el Orquestador o el subagente VPS debe ejecutar el script `scripts/validate_vps.sh` para verificar que el VPS (Linux Ubuntu, Traefik, Docker, Postgres, n8n) está sano.
+3. **Desglose de Tareas**: El Orquestador recibe el prompt del usuario, lo analiza y crea tareas granulares en `.claude/tareas.md`.
+4. **Asignación a Subagentes**: Las tareas son asignadas a especialistas: `@Coder`, `@N8N`, `@DB`, `@QA`, `@Explorer` (investigador de temas y buenas prácticas) o `@VPS` (administrador del servidor Linux).
+5. **Comunicación Asíncrona**: Para evitar el problema del "teléfono descompuesto", todos los agentes deben documentar sus hallazgos, variables compartidas y outputs técnicos en `.claude/resultados_agentes.md`.
+6. **Manejo de Bloqueos**: Si un subagente se bloquea, **debe detenerse**, marcar su tarea como `[Pausada]` en `.claude/tareas.md` y avisarle al Orquestador/Leader para obtener más contexto.
+7. **Inmutabilidad del Historial**: Todas las acciones completadas deben registrarse al final de `.claude/historial.md`.
