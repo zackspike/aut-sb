@@ -1,0 +1,1 @@
+Bot conversacional para WhatsApp construido sobre n8n, Claude AI y PostgreSQL, orientado a restaurantes. Gestiona menú, pedidos, reservaciones y disponibilidad de productos en tiempo real mediante un agente de lenguaje con memoria de conversación y panel de administración para el encargado de turno. 
